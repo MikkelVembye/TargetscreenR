@@ -81,10 +81,12 @@ embed_corpus <-
   #####################################################
   # Initial checks
   #####################################################
-  required_cols <- c(id_col, title_col, abstract_col)
-  if (!all(vapply(required_cols, function(x) is.character(x) && length(x) == 1, logical(1)))) {
+  # Check each argument on its own, as c() would flatten them and hide their lengths
+  col_args <- list(id_col, title_col, abstract_col)
+  if (!all(vapply(col_args, function(x) is.character(x) && length(x) == 1, logical(1)))) {
     stop("`id_col`, `title_col` and `abstract_col` must each be a single column name.")
   }
+  required_cols <- c(id_col, title_col, abstract_col)
   if (!all(required_cols %in% colnames(data))) {
     stop("Data frame must contain columns: ", paste(required_cols, collapse = ", "))
   }

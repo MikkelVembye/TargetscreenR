@@ -1,16 +1,17 @@
 # Function to load embeddings from a file, using a cache to avoid reloading if already loaded.
 # We use local here to create a closure that holds the cache environment, so each worker has its own cache.
-# Meaning that each worker will load the embeddings once per (dataset, model) combination, and reuse them for all iterations.
+# Meaning that each worker will load the embeddings once per (folder, dataset, model) combination, and reuse them for all iterations.
 .load_embeddings <- local({
 
   cache <- new.env(parent = emptyenv())
 
   function(data_name, model, dir) {
     
-    # Use a unique key for the cache based on dataset name and model
-    key <- paste0(data_name, "_", model)
+    # Use a unique key for the cache based on folder, dataset name and model. The full folder path
+    # is used, as the same relative `dir` can point to different folders.
+    key <- paste0(normalizePath(dir, winslash = "/", mustWork = FALSE), "/", data_name, "_", model)
 
-    # If the embeddings for this (dataset, model) combination are already in the cache, return them
+    # If the embeddings for this (folder, dataset, model) combination are already in the cache, return them
     if (identical(cache$key, key)) return(cache$value)
 
     # If not, load the embeddings from the file and store them in the cache
