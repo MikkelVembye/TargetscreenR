@@ -193,6 +193,14 @@ installed Python with `sentence-transformers`, and otherwise lets
 [reticulate](https://rstudio.github.io/reticulate/) set one up. A path can also
 be provided with `python_dir`.
 
+The models in the table are examples. Other embedding models can be used by
+giving the model name as it appears on
+[Hugging Face](https://huggingface.co/models?library=sentence-transformers),
+provided that the model works with `sentence-transformers`. Models that require
+additional arguments, such as a task, are not supported. Since a model is allowed
+to run its own code when it is loaded (`trust_remote_code`), only models from
+trusted sources should be used.
+
 The classifier is chosen with `alpha`, where `0` is ridge regression, `1` is
 LASSO, values in between are elastic net, and `2` is a random forest.
 
