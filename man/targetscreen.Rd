@@ -12,7 +12,6 @@ targetscreen(
   c_target = 0.95,
   R_c = 0.95,
   alpha = 0,
-  ai_miss_pct = 0,
   seed_pct = 1,
   seed_train_pct = 1,
   embed_dir = NULL,
@@ -60,17 +59,12 @@ The chance of reaching \code{c_target} is at least \code{1 - c_target^k}. Since 
 usually a little higher than \code{R_c}.
 
 The guarantee holds for relevant records like those the target set is drawn from (AH+). It
-covers records the AI missed only if the classifier ranks them like the target records. Use
-\code{ai_miss_pct} to test this.}
+covers records the AI missed only if the classifier ranks them like the target records.}
 
 \item{alpha}{Numeric. Chooses the classifier. \code{0} is Ridge logistic regression (default), \code{1} is
 LASSO, a value between 0 and 1 is Elastic Net, and \code{2} uses a random forest instead.}
 
-\item{ai_miss_pct}{Numeric between 0 and 1. Share of the finally included studies to flip to
-AI-missed, to simulate an AI screener that misses relevant records. Default is 0 (no flipping),
-and 1 means the AI missed all of them.}
-
-\item{seed_pct}{Numeric between 0 and 1. Share of the AI-caught finally included studies used as
+\item{seed_pct}{Numeric between 0 and 1. Share of the finally included studies used as
 seed studies. Default is 1 (all of them). Use a lower value if you have few good seed studies,
 and 0 for no seed studies at all (then only the records the AI and the humans agree on, minus
 the target, are used to train the classifier). The studies that are not used as seeds go back
@@ -118,11 +112,14 @@ nothing changes.}
 A list with:
 \item{summary}{A one-row data frame with the design, the number of iterations
 (\code{n_sim}), the mean workload saved (\code{wl_mean}, \code{wl_se}), the mean share of records needed
-to find the target (\code{need_see_mean}, \code{need_see_se}) and the number of kept runs (\code{n_kept}).}
+to find the target (\code{need_see_mean}, \code{need_see_se}) and the number of kept runs (\code{n_kept}).
+With finally included studies there are also the mean recall (\code{recall_mean}) and the share
+of iterations with a recall of at least \code{c_target} (\code{reliability}).}
 \item{iterations}{A data frame with one row per iteration, sorted by \code{workload_saved} from
-highest to lowest (\code{iteration} gives the original order). \code{workload_saved} and
-\code{pct_needed_to_find_target} are rounded to 3 decimals. The columns are \code{iteration}, \code{seed},
-\code{workload_saved}, \code{pct_needed_to_find_target} and \code{kept}.}
+highest to lowest (\code{iteration} gives the original order). \code{workload_saved},
+\code{pct_needed_to_find_target} and \code{recall} are rounded to 3 decimals. The columns are
+\code{iteration}, \code{seed}, \code{workload_saved}, \code{pct_needed_to_find_target} and \code{kept}, plus
+\code{n_missed} and \code{recall} when there are finally included studies.}
 \item{best_seeds}{The seeds of the kept runs, best first.}
 \item{best}{A named list with the prioritized data of the kept runs (named by seed), best
 first.}
@@ -172,7 +169,7 @@ I = S∪(〖AH〗^+\\ T)
 P^*  = A^-∪ T
 18:	Use M to rank all records in P^*.
 19:	while all records in T have not been identified do
-20:	    Human reviewer screens the next record proposed by M.
+20:	    Two human reviewers screen the next record proposed by M.
 21:             Stop if all target records and held-out seed records have been identified, or if the 39\% screening cap is reached.
 22:	return all records identified as potentially eligible by the human reviewer.
 
@@ -190,7 +187,7 @@ Input	Candidate records P = \{P_1  ,...,P_N\}, seed records S, AI model A, machi
 7	Define the included training set as I = S∪(〖AH〗^+\\ T). Randomly sample the same number of irrelevant records, E, so that |E|=|I|.
 8	Train M using the included training records I and the sampled irrelevant records E.
 9	Define the priority-screening set as P^*  = A^-∪ T.
-10	Use M to rank P^*. A single human reviewer screens records in priority order until all records in T are identified, or until the 39\% screening cap is reached.
+10	Use M to rank P^*. Two human reviewers screen records in priority order until all records in T are identified, or until the 39\% screening cap is reached.
 Output	All records identified as potentially eligible by human reviewers.
 }\if{html}{\out{</div>}}
 
@@ -199,8 +196,17 @@ how many are kept: \code{0.05} keeps the best 5 percent.
 
 Remember that the best runs are the luckiest target draws: the target records happened to be
 ones the ranking puts early. Use them to show what is possible, not to report how well the
-method performs. Use the averages in \code{summary} for that. The recall is not calculated, so
-nothing here checks whether a run found enough of the relevant studies.
+method performs. Use the averages in \code{summary} for that. A run is picked on workload only, so
+check its \code{recall} and \code{n_missed} in \code{iterations}.
+
+\strong{Recall.} Only reported when \code{data} has finally included studies (\code{included_final == 1}).
+\code{recall} is the share of them you end up with when screening stops at the last target, and
+\code{n_missed} is the number not found. Seed studies and records included by the AI count as found.
+With \code{seed_pct = 1} (default) every finally included study is a seed, so recall is always 1.
+
+\strong{Workload.} Every screened record counts two human decisions. With
+\code{included_var = "decision_binary"} (fully automated) the humans do not screen the AI-included
+records first; they only screen the test set and the ranked list.
 
 \strong{Check.} After the rerun, \code{workload_saved} is compared with the number stored in the first
 pass. If they differ, there is a warning. It would mean that something other than the seed

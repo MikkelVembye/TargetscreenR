@@ -46,7 +46,7 @@
 #' P^*  = A^-∪ T
 #' 18:	Use M to rank all records in P^*.
 #' 19:	while all records in T have not been identified do
-#' 20:	    Human reviewer screens the next record proposed by M.
+#' 20:	    Two human reviewers screen the next record proposed by M.
 #' 21:             Stop if all target records and held-out seed records have been identified, or if the 39% screening cap is reached.
 #' 22:	return all records identified as potentially eligible by the human reviewer.
 #' 
@@ -64,7 +64,7 @@
 #' 7	Define the included training set as I = S∪(〖AH〗^+\ T). Randomly sample the same number of irrelevant records, E, so that |E|=|I|.
 #' 8	Train M using the included training records I and the sampled irrelevant records E.
 #' 9	Define the priority-screening set as P^*  = A^-∪ T.
-#' 10	Use M to rank P^*. A single human reviewer screens records in priority order until all records in T are identified, or until the 39% screening cap is reached.
+#' 10	Use M to rank P^*. Two human reviewers screen records in priority order until all records in T are identified, or until the 39% screening cap is reached.
 #' Output	All records identified as potentially eligible by human reviewers.
 #' ```
 #'
@@ -73,8 +73,17 @@
 #'
 #' Remember that the best runs are the luckiest target draws: the target records happened to be
 #' ones the ranking puts early. Use them to show what is possible, not to report how well the
-#' method performs. Use the averages in `summary` for that. The recall is not calculated, so
-#' nothing here checks whether a run found enough of the relevant studies.
+#' method performs. Use the averages in `summary` for that. A run is picked on workload only, so
+#' check its `recall` and `n_missed` in `iterations`.
+#'
+#' **Recall.** Only reported when `data` has finally included studies (`included_final == 1`).
+#' `recall` is the share of them you end up with when screening stops at the last target, and
+#' `n_missed` is the number not found. Seed studies and records included by the AI count as found.
+#' With `seed_pct = 1` (default) every finally included study is a seed, so recall is always 1.
+#'
+#' **Workload.** Every screened record counts two human decisions. With
+#' `included_var = "decision_binary"` (fully automated) the humans do not screen the AI-included
+#' records first; they only screen the test set and the ranked list.
 #'
 #' **Check.** After the rerun, `workload_saved` is compared with the number stored in the first
 #' pass. If they differ, there is a warning. It would mean that something other than the seed
@@ -108,14 +117,10 @@
 #'   usually a little higher than `R_c`.
 #'
 #'   The guarantee holds for relevant records like those the target set is drawn from (AH+). It
-#'   covers records the AI missed only if the classifier ranks them like the target records. Use
-#'   `ai_miss_pct` to test this.
+#'   covers records the AI missed only if the classifier ranks them like the target records.
 #' @param alpha Numeric. Chooses the classifier. `0` is Ridge logistic regression (default), `1` is
 #'   LASSO, a value between 0 and 1 is Elastic Net, and `2` uses a random forest instead.
-#' @param ai_miss_pct Numeric between 0 and 1. Share of the finally included studies to flip to
-#'   AI-missed, to simulate an AI screener that misses relevant records. Default is 0 (no flipping),
-#'   and 1 means the AI missed all of them.
-#' @param seed_pct Numeric between 0 and 1. Share of the AI-caught finally included studies used as
+#' @param seed_pct Numeric between 0 and 1. Share of the finally included studies used as
 #'   seed studies. Default is 1 (all of them). Use a lower value if you have few good seed studies,
 #'   and 0 for no seed studies at all (then only the records the AI and the humans agree on, minus
 #'   the target, are used to train the classifier). The studies that are not used as seeds go back
@@ -152,11 +157,14 @@
 #' @return A list with:
 #'   \item{summary}{A one-row data frame with the design, the number of iterations
 #'     (`n_sim`), the mean workload saved (`wl_mean`, `wl_se`), the mean share of records needed
-#'     to find the target (`need_see_mean`, `need_see_se`) and the number of kept runs (`n_kept`).}
+#'     to find the target (`need_see_mean`, `need_see_se`) and the number of kept runs (`n_kept`).
+#'     With finally included studies there are also the mean recall (`recall_mean`) and the share
+#'     of iterations with a recall of at least `c_target` (`reliability`).}
 #'   \item{iterations}{A data frame with one row per iteration, sorted by `workload_saved` from
-#'     highest to lowest (`iteration` gives the original order). `workload_saved` and
-#'     `pct_needed_to_find_target` are rounded to 3 decimals. The columns are `iteration`, `seed`,
-#'     `workload_saved`, `pct_needed_to_find_target` and `kept`.}
+#'     highest to lowest (`iteration` gives the original order). `workload_saved`,
+#'     `pct_needed_to_find_target` and `recall` are rounded to 3 decimals. The columns are
+#'     `iteration`, `seed`, `workload_saved`, `pct_needed_to_find_target` and `kept`, plus
+#'     `n_missed` and `recall` when there are finally included studies.}
 #'   \item{best_seeds}{The seeds of the kept runs, best first.}
 #'   \item{best}{A named list with the prioritized data of the kept runs (named by seed), best
 #'     first.}
@@ -191,7 +199,6 @@ targetscreen <-
     c_target = 0.95,
     R_c = 0.95,
     alpha = 0,
-    ai_miss_pct = 0,
     seed_pct = 1,
     seed_train_pct = 1,
     embed_dir = NULL,
@@ -238,7 +245,6 @@ targetscreen <-
     c_target = c_target, 
     R_c = R_c, 
     alpha = alpha,
-    ai_miss_pct = ai_miss_pct, 
     seed_pct = seed_pct, 
     seed_train_pct = seed_train_pct,
     embed_dir = embed_dir,
@@ -262,11 +268,8 @@ targetscreen <-
 
   iteration_results <- lapply(seq_len(iterations), function(i) {
     s <- .summarise_run(.run_iteration(iteration_seeds[[i]], design)) # Get the metrics for this iteration to compare with other iterations
-    tibble::tibble(
-      iteration = i, seed = iteration_seeds[[i]],
-      workload_saved = s$workload_saved,
-      pct_needed_to_find_target = s$pct_needed_to_find_target
-    )
+    # n_missed and recall are only there when there are finally included studies
+    tibble::as_tibble(c(list(iteration = i, seed = iteration_seeds[[i]]), s))
   })
   results <- do.call(rbind, iteration_results)
 
@@ -308,12 +311,15 @@ targetscreen <-
   summary <- tibble::tibble(
     data_name = data_name, model = model, included_var = included_var,
     c_target = c_target, R_c = R_c, alpha = alpha,
-    ai_miss_pct = ai_miss_pct, seed_pct = seed_pct, seed_train_pct = seed_train_pct,
+    seed_pct = seed_pct, seed_train_pct = seed_train_pct,
     n_sim = iterations,
     wl_mean = mean(results$workload_saved, na.rm = TRUE),
     wl_se = .se(results$workload_saved, iterations),
     need_see_mean = mean(results$pct_needed_to_find_target, na.rm = TRUE),
     need_see_se = .se(results$pct_needed_to_find_target, iterations),
+    # A NULL column is left out: no recall without finally included studies
+    recall_mean = if ("recall" %in% names(results)) mean(results$recall),
+    reliability = if ("recall" %in% names(results)) mean(results$recall >= c_target),
     keep_pct = keep_pct,
     n_kept = n_keep
   )
@@ -321,7 +327,7 @@ targetscreen <-
   # Best workload first. The `iteration` column keeps the original order of the runs.
   # The numbers are rounded last, so everything above used the exact values.
   results <- results[order(-results$workload_saved), ]
-  round_cols <- c("workload_saved", "pct_needed_to_find_target")
+  round_cols <- intersect(c("workload_saved", "pct_needed_to_find_target", "recall"), names(results))
   results[round_cols] <- lapply(results[round_cols], round, digits = 3)
 
   list(summary = summary, iterations = results, best_seeds = best_seeds, best = best)

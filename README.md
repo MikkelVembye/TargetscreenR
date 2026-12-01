@@ -160,7 +160,11 @@ The object `res` holds the average performance across all iterations
 (`summary`), one row per iteration (`iterations`) and the ranked records of the
 best iterations (`best`). In the summary, `wl_mean` is the average share of
 screening decisions saved, and `need_see_mean` is the average share of the ranked
-list that has to be screened before the last target study is found.
+list that has to be screened before the last target study is found. The workload
+counts two human screeners per record. If the data has finally included studies,
+`recall_mean` is the average share of them that is found, and `reliability` is
+the share of iterations that reach the target recall. Seed studies count as
+found, so with the default `seed_pct = 1` the recall is always 1.
 
 ```r
 res$summary

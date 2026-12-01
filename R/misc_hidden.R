@@ -48,10 +48,21 @@
 .summarise_run <- function(res) {
   last_target_row <- max(res$row_number[res$is_target == 1L], na.rm = TRUE) # last row of the target
 
-  list(
+  out <- list(
     workload_saved = attr(res, "screen_decisions_info")$workload_saved,
     pct_needed_to_find_target = last_target_row / nrow(res)
   )
+
+  # Recall over all finally included studies, only when there are any. A study is missed if it is
+  # below the stop in the ranked list and is neither included by the AI nor a seed study.
+  n_final <- attr(res, "total_true_relevant")
+  if (n_final > 0) {
+    out$n_missed <- sum(res$included_final %in% 1 & res$decision_binary %in% 0 &
+                          res$is_seed %in% 0 & res$row_number > last_target_row)
+    out$recall <- 1 - out$n_missed / n_final
+  }
+
+  out
 }
 
 # Standard error of the mean over n iterations

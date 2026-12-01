@@ -25,6 +25,35 @@ test_that("the summary, iterations and best runs fit together", {
   expect_equal(res$summary$wl_mean, mean(res$iterations$workload_saved), tolerance = 0.001)
 })
 
+test_that("recall covers all finally included studies", {
+  toy <- make_screening_data()
+  toy$decision_binary[1:10] <- 0 # the AI missed 10 of the 20 finally included studies
+  dir <- local_embeddings(toy, "toy")
+
+  res <- run_targetscreen(toy, dir, iterations = 5, seed = 1, seed_pct = 0)
+
+  expect_equal(res$iterations$recall, round(1 - res$iterations$n_missed / 20, 3))
+  expect_true(all(res$iterations$n_missed <= 10))
+  expect_equal(res$summary$recall_mean, mean(res$iterations$recall), tolerance = 0.001)
+  expect_equal(res$summary$reliability, mean(res$iterations$recall >= 0.8))
+
+  # With every finally included study as a seed, nothing can be missed
+  all_seeds <- run_targetscreen(toy, dir, iterations = 2, seed = 1)
+  expect_equal(all_seeds$summary$recall_mean, 1)
+})
+
+test_that("there is no recall without finally included studies", {
+  toy <- make_screening_data()
+  toy$included_final <- 0
+  dir <- local_embeddings(toy, "toy")
+
+  res <- run_targetscreen(toy, dir, iterations = 2, seed = 1)
+
+  expect_false(any(c("recall_mean", "reliability") %in% names(res$summary)))
+  expect_false(any(c("n_missed", "recall") %in% names(res$iterations)))
+  expect_length(res$best, 1)
+})
+
 test_that("more iterations leave the earlier ones unchanged", {
   toy <- make_screening_data()
   dir <- local_embeddings(toy, "toy")
