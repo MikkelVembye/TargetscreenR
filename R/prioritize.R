@@ -10,6 +10,7 @@
       c_target      = 0.95, 
       R_c           = 0.95,
       alpha         = 0, 
+      ai_miss_pct   = 0,
       seed_pct      = 1,
       seed_train_pct = 1,
       embed_dir     = NULL,
@@ -79,6 +80,10 @@
     # Ensure that alpha is either btween 0 and 1, or 2 for the classifier choice
   if (!is.numeric(alpha) || !(alpha >= 0 && alpha <= 1 || alpha == 2)) {
     stop("`alpha` must be a numeric value in [0, 1] or equal to 2.")
+  }
+
+  if (!is.numeric(ai_miss_pct) || ai_miss_pct < 0 || ai_miss_pct > 1) {
+    stop("`ai_miss_pct` must be a numeric value in [0, 1].")
   }
 
   if (!is.numeric(seed_pct) || seed_pct < 0 || seed_pct > 1) {
@@ -174,14 +179,28 @@
       
   data <- data[-irrelevant_test_study_idx, , drop = FALSE]
       
-  # Extract seed studies as a percentage of the finally included studies.
+  # Artificially flip decision_binary to 0 for a share of ALL the finally included studies
+  n_flip <- round(ai_miss_pct * nrow(final_inc_studies))
+
+  if (n_flip > 0L) {
+    flip_idx <- sample.int(nrow(final_inc_studies), size = n_flip)
+    final_inc_studies[["decision_binary"]][flip_idx] <- 0L
+  }
+
+  # The AI-missed studies (missed for real or flipped above) can not be seeds. They are ranked
+  # with the other AI-excluded records, so screening has to find them.
+  is_caught <- final_inc_studies[["decision_binary"]] %in% 1
+  caught_final_inc <- final_inc_studies[is_caught, , drop = FALSE]
+  ai_missed <- final_inc_studies[!is_caught, , drop = FALSE]
+
+  # Extract seed studies as a percentage of the finally included studies the AI caught.
   # There can be few seed studies, or none: with seed_pct = 0 (or when the share rounds to 0)
   # the classifier is trained without seed studies.
-  n_seed <- as.integer(round(seed_pct * nrow(final_inc_studies)))
+  n_seed <- as.integer(round(seed_pct * nrow(caught_final_inc)))
 
   if (n_seed == 0L) {
-    known_seed_studies <- final_inc_studies[FALSE, , drop = FALSE]
-    non_seed_final_inc <- final_inc_studies
+    known_seed_studies <- caught_final_inc[FALSE, , drop = FALSE]
+    non_seed_final_inc <- caught_final_inc
   } else {
     # The training part of the seeds needs at least 1 study. If some seeds are held out
     # (seed_train_pct < 1), the held-out part needs at least 1 study too.
@@ -193,9 +212,9 @@
            "Change seed_pct or seed_train_pct (1 uses all seeds for training).", call. = FALSE)
     }
 
-    seed_idx <- sample.int(nrow(final_inc_studies), size = n_seed)
-    known_seed_studies <- final_inc_studies[seed_idx, , drop = FALSE]
-    non_seed_final_inc <- final_inc_studies[-seed_idx, , drop = FALSE]
+    seed_idx <- sample.int(nrow(caught_final_inc), size = n_seed)
+    known_seed_studies <- caught_final_inc[seed_idx, , drop = FALSE]
+    non_seed_final_inc <- caught_final_inc[-seed_idx, , drop = FALSE]
   }
 
   # Candidate pool P = data, with the non-seed finally included studies folded back in as ordinary records
@@ -204,7 +223,7 @@
     dplyr::bind_rows(non_seed_final_inc) 
 
   # Step 6: Let 𝐀+ denote records classified as potentially eligible by 𝒜, and let 𝐀− denote records not classified as potentially eligible by 𝒜.
-  a_minus <- data |> dplyr::filter(.data[["decision_binary"]] == 0)
+  a_minus <- dplyr::bind_rows(data |> dplyr::filter(.data[["decision_binary"]] == 0), ai_missed)
 
   # Step 7: Define 𝐀𝐇+ as all non-seed records with included_var == 1 up to this point.
   ah_plus <- data |> dplyr::filter(.data[[included_var]] == 1)
@@ -233,7 +252,7 @@
 
   target_ids <- target$target_ids
 
-  # Step 15: Randomly split the seed studies into a training set 𝐒t and a
+  # Step 15: Randomly split the correctly-caught seed studies into a training set 𝐒t and a
   # held-out validation set 𝐒v.
   St_idx <- sample.int(nrow(known_seed_studies), size = round(seed_train_pct * nrow(known_seed_studies)))
   St <- known_seed_studies[St_idx, ]
@@ -313,6 +332,7 @@
       seed_pct = seed_pct,
       seed_train_pct = seed_train_pct,
       included_var = included_var,
+      ai_miss_pct = ai_miss_pct,
       n_training_records = nrow(training_data),
       run_time_sec = run_time_sec
   ) |> 
@@ -332,7 +352,8 @@
     P_star |> 
     dplyr::mutate(
       is_target = dplyr::if_else(.data[[id_col]] %in% target_ids, 1L, 0L),
-      is_seed = dplyr::if_else(.data[[id_col]] %in% Sv[[id_col]], 1L, 0L)
+      is_seed = dplyr::if_else(.data[[id_col]] %in% Sv[[id_col]], 1L, 0L),
+      is_ai_missed = dplyr::if_else(.data[[id_col]] %in% ai_missed[[id_col]], 1L, 0L)
     )
   
   target_rows <- res$row_number[res$is_target == 1L]

@@ -163,8 +163,8 @@ screening decisions saved, and `need_see_mean` is the average share of the ranke
 list that has to be screened before the last target study is found. The workload
 counts two human screeners per record. If the data has finally included studies,
 `recall_mean` is the average share of them that is found, and `reliability` is
-the share of iterations that reach the target recall. Seed studies count as
-found, so with the default `seed_pct = 1` the recall is always 1.
+the share of iterations that reach the target recall. Seed studies and studies
+included by the AI count as found. Studies the AI missed are never used as seeds.
 
 ```r
 res$summary

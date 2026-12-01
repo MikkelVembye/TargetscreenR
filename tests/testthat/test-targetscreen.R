@@ -30,16 +30,20 @@ test_that("recall covers all finally included studies", {
   toy$decision_binary[1:10] <- 0 # the AI missed 10 of the 20 finally included studies
   dir <- local_embeddings(toy, "toy")
 
-  res <- run_targetscreen(toy, dir, iterations = 5, seed = 1, seed_pct = 0)
+  res <- run_targetscreen(toy, dir, iterations = 5, seed = 1)
 
   expect_equal(res$iterations$recall, round(1 - res$iterations$n_missed / 20, 3))
   expect_true(all(res$iterations$n_missed <= 10))
   expect_equal(res$summary$recall_mean, mean(res$iterations$recall), tolerance = 0.001)
   expect_equal(res$summary$reliability, mean(res$iterations$recall >= 0.8))
 
-  # With every finally included study as a seed, nothing can be missed
-  all_seeds <- run_targetscreen(toy, dir, iterations = 2, seed = 1)
-  expect_equal(all_seeds$summary$recall_mean, 1)
+  # The 10 AI-missed studies are ranked, not used as seeds
+  expect_equal(sum(res$best[[1]]$is_ai_missed), 10)
+
+  # ai_miss_pct = 1 makes the AI miss all 20
+  all_missed <- run_targetscreen(toy, dir, iterations = 2, seed = 1, ai_miss_pct = 1)
+  expect_equal(sum(all_missed$best[[1]]$is_ai_missed), 20)
+  expect_equal(all_missed$summary$ai_miss_pct, 1)
 })
 
 test_that("there is no recall without finally included studies", {

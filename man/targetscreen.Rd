@@ -12,6 +12,7 @@ targetscreen(
   c_target = 0.95,
   R_c = 0.95,
   alpha = 0,
+  ai_miss_pct = 0,
   seed_pct = 1,
   seed_train_pct = 1,
   embed_dir = NULL,
@@ -59,12 +60,17 @@ The chance of reaching \code{c_target} is at least \code{1 - c_target^k}. Since 
 usually a little higher than \code{R_c}.
 
 The guarantee holds for relevant records like those the target set is drawn from (AH+). It
-covers records the AI missed only if the classifier ranks them like the target records.}
+covers records the AI missed only if the classifier ranks them like the target records. Use
+\code{ai_miss_pct} to test this.}
 
 \item{alpha}{Numeric. Chooses the classifier. \code{0} is Ridge logistic regression (default), \code{1} is
 LASSO, a value between 0 and 1 is Elastic Net, and \code{2} uses a random forest instead.}
 
-\item{seed_pct}{Numeric between 0 and 1. Share of the finally included studies used as
+\item{ai_miss_pct}{Numeric between 0 and 1. Share of the finally included studies to flip to
+AI-missed, to simulate an AI screener that misses relevant records. Default is 0 (no flipping),
+and 1 means the AI missed all of them.}
+
+\item{seed_pct}{Numeric between 0 and 1. Share of the AI-caught finally included studies used as
 seed studies. Default is 1 (all of them). Use a lower value if you have few good seed studies,
 and 0 for no seed studies at all (then only the records the AI and the humans agree on, minus
 the target, are used to train the classifier). The studies that are not used as seeds go back
@@ -202,7 +208,7 @@ check its \code{recall} and \code{n_missed} in \code{iterations}.
 \strong{Recall.} Only reported when \code{data} has finally included studies (\code{included_final == 1}).
 \code{recall} is the share of them you end up with when screening stops at the last target, and
 \code{n_missed} is the number not found. Seed studies and records included by the AI count as found.
-With \code{seed_pct = 1} (default) every finally included study is a seed, so recall is always 1.
+Studies the AI missed are never seeds, so they only count as found if screening reaches them.
 
 \strong{Workload.} Every screened record counts two human decisions. With
 \code{included_var = "decision_binary"} (fully automated) the humans do not screen the AI-included

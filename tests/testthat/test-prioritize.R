@@ -81,14 +81,27 @@ test_that("every classifier choice runs", {
   }
 })
 
-test_that("held-out seeds are ranked and flagged", {
+test_that("studies the AI really missed are ranked, not used as seeds", {
+  toy <- make_screening_data()
+  toy$decision_binary[1:3] <- 0
+  dir <- local_embeddings(toy, "toy")
+
+  res <- run_once(toy, dir)
+
+  expect_setequal(res$eppi_id[res$is_ai_missed == 1], 1:3)
+  expect_false(any(res$eppi_id %in% 4:20)) # the other finally included studies are training seeds
+})
+
+test_that("held-out seeds and AI-missed studies are ranked and flagged", {
   toy <- make_screening_data()
   dir <- local_embeddings(toy, "toy")
 
-  res <- run_once(toy, dir, seed_train_pct = 0.6)
+  res <- run_once(toy, dir, ai_miss_pct = 0.25, seed_train_pct = 0.6)
 
-  # All 20 finally included studies are seeds, of which 12 train and 8 are held out
-  expect_equal(sum(res$is_seed), 8)
+  # 5 of 20 are missed by the AI. 15 are seeds, of which 9 train and 6 are held out.
+  expect_equal(sum(res$is_ai_missed), 5)
+  expect_equal(sum(res$is_seed), 6)
+  expect_true(all(res$decision_binary[res$is_ai_missed == 1] == 0))
 })
 
 test_that("it runs without seed studies and without human_code", {
@@ -131,6 +144,7 @@ test_that("bad arguments are rejected", {
   expect_error(run_once(toy, dir, c_target = 1), "c_target")
   expect_error(run_once(toy, dir, R_c = 0), "R_c")
   expect_error(run_once(toy, dir, alpha = 1.5), "alpha")
+  expect_error(run_once(toy, dir, ai_miss_pct = -1), "ai_miss_pct")
   expect_error(run_once(toy, dir, seed_pct = 2), "seed_pct")
   expect_error(run_once(toy, dir, seed_train_pct = 2), "seed_train_pct")
   expect_error(run_once(toy, 1), "embed_dir")
