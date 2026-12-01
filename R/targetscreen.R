@@ -14,6 +14,60 @@
 #' existing ones unchanged.
 #'
 #' @details
+#' ```text
+#' AI-assisted target-based priority screening workflow
+#' Full algorithmic version and short table version
+#' ALGORITHM 1    AI-assisted target-based priority screening
+#' Input: N candidate records: P= {P_1,...,P_N}; seed records S; AI screening model A; machine-learning classifier M; target recall c; desired reliability R_c.
+#' Output: A set of records identified as potentially eligible by human reviewers.
+#' 1:	Deduplicate all candidate records in P.
+#' 2:	Remove records without abstracts for manual human screening.
+#' 3:	Construct a test set V consisting of all seed records S and 200 randomly sampled records from P.
+#' 4:	Develop and validate the AI screening model A on V  until all seed records are identified with satisfactory specificity.
+#' 5:	Apply A to all remaining records in P defined as P_s.
+#' 6:	Let A^+ denote records classified as potentially eligible by A in P_s, and let A^- denote records not classified as potentially eligible by A in P_s.
+#' 7a:	Human reviewers independently double-screen all A^+, including AI-included non-seed records from V. Define AH^+ as all non-seed records included both by A and humans up to this point.
+#' Or
+#' 7b:         Human reviewers do not screen  A^+ and AH^+ is then defined as all non-seed records included by A only up to this point.
+#' 8:	Calculate the required number of target records:
+#' k_min= ⌈ln^((1-R_c))/(ln^c )⌉
+#' 9:	Start with an empty target set T=∅.
+#' 10:	while |T| < k_min and 〖AH〗^+≠ ∅ do
+#' 11:	    Randomly pick a record, denoted P_i, from 〖AH〗^+.
+#' 	    Then
+#' 12:	        T ← T ∪ {P_i}.
+#' 13:	    Place P_i back into 〖AH〗^+, thereby allowing it to be selected again in future rounds.
+#' 14:	Define the included training set as:
+#' I = S∪(〖AH〗^+\ T)
+#' 15:	Randomly sample an irrelevant training set E such that:
+#' |E| = |I|
+#' 16:	Train M using the included training set I and the irrelevant training set E.
+#' 17:	Define the priority-screening set as:
+#' P^*  = A^-∪ T
+#' 18:	Use M to rank all records in P^*.
+#' 19:	while all records in T have not been identified do
+#' 20:	    Human reviewer screens the next record proposed by M.
+#' 21:             Stop if all target records and held-out seed records have been identified, or if the 39% screening cap is reached.
+#' 22:	return all records identified as potentially eligible by the human reviewer.
+#' 
+#' 
+#' Short table version
+#' Step	Procedure
+#' Input	Candidate records P = {P_1  ,...,P_N}, seed records S, AI model A, machine-learning classifier M, target recall c, and desired reliability R_c.
+#' 1	Deduplicate P. Records without abstracts will be removed from the AI/ML workflow and screened manually.
+#' 2	Construct a test set V from all seed records plus 200 randomly sampled records. Develop and validate A until all seed records are identified with satisfactory specificity.
+#' 3	Apply A to the remaining records. Let A^+ denote AI-included records and A^- denote AI-excluded records.
+#' 4a	Human reviewers independently double-screen all A^+plus AI-included records from V. Define AH^+ as all non-seed records included both by A and humans up to this point.
+#' 4b	Human reviewers do not screen  A^+ and AH^+ is then defined as all non-seed records included by A only up to this point.
+#' 5	Calculate the required number of target records: k_min= ⌈ln^((1-R_c))/(ln^c )⌉
+#' 6	Draw records from 〖AH〗^+ using random sampling with replacement until the target set T contains k_min relevant records.
+#' 7	Define the included training set as I = S∪(〖AH〗^+\ T). Randomly sample the same number of irrelevant records, E, so that |E|=|I|.
+#' 8	Train M using the included training records I and the sampled irrelevant records E.
+#' 9	Define the priority-screening set as P^*  = A^-∪ T.
+#' 10	Use M to rank P^*. A single human reviewer screens records in priority order until all records in T are identified, or until the 39% screening cap is reached.
+#' Output	All records identified as potentially eligible by human reviewers.
+#' ```
+#'
 #' **What is a best run?** The runs with the highest `workload_saved` are the best. `keep_pct` sets
 #' how many are kept: `0.05` keeps the best 5 percent.
 #'
@@ -26,7 +80,54 @@
 #' pass. If they differ, there is a warning. It would mean that something other than the seed
 #' (for example different data or embeddings) changed the result.
 #'
-#' @inheritParams .generate_prioritized_data
+#' @param data Data frame with one row per record. It must contain the record id column (`id_col`,
+#'   `eppi_id` by default, unique), `included_final` (1 = finally included, 0 = not),
+#'   `decision_binary` (AI screening decision, 1 = include) and the column named in `included_var`.
+#'   The column `human_code` (human screening decision, 1 = include) is optional. Without it,
+#'   `included_var` cannot be `"human_and_ai_in"` unless that column already exists.
+#'
+#'   Pass the data frame by its plain variable name, and use the same name as in [embed_corpus()]
+#'   (e.g. `combined_data` in both). The name is used to find the saved embeddings.
+#' @param model Character string with the embedding model that was used in [embed_corpus()], e.g.
+#'   `"all-MiniLM-L6-v2"` or `"tfidf"`.
+#' @param n_irrelevant_test_records Integer. Number of records that both the AI and the humans
+#'   excluded, to be drawn as the irrelevant test set used for training. Default is 200.
+#' @param included_var Character string naming the column that marks records included by both the
+#'   AI and the human reviewers (AH+). Default is `"human_and_ai_in"`. The target set is sampled
+#'   from the records where this column is 1.
+#' @param c_target Numeric in (0, 1). The recall you want to reach, i.e. the share of all relevant
+#'   records you want to find. `c_target = 0.95` means "find at least 95 out of every 100 relevant
+#'   records". Default is 0.95. This is the goal for one screening project.
+#' @param R_c Numeric in (0, 1). The reliability you want, i.e. how sure you want to be that
+#'   `c_target` is really reached. Default is 0.95. The target set is drawn at random, so with bad
+#'   luck a screening project can end below the goal. `R_c` is the chance that this does not happen.
+#'   `R_c = 0.95` means a 95 percent chance of finding at least `c_target` of the relevant records,
+#'   and a 5 percent (1 in 20) risk of finding fewer.
+#'
+#'   The chance of reaching `c_target` is at least `1 - c_target^k`. Since `k` is rounded up, this is
+#'   usually a little higher than `R_c`.
+#'
+#'   The guarantee holds for relevant records like those the target set is drawn from (AH+). It
+#'   covers records the AI missed only if the classifier ranks them like the target records. Use
+#'   `ai_miss_pct` to test this.
+#' @param alpha Numeric. Chooses the classifier. `0` is Ridge logistic regression (default), `1` is
+#'   LASSO, a value between 0 and 1 is Elastic Net, and `2` uses a random forest instead.
+#' @param ai_miss_pct Numeric between 0 and 1. Share of the finally included studies to flip to
+#'   AI-missed, to simulate an AI screener that misses relevant records. Default is 0 (no flipping),
+#'   and 1 means the AI missed all of them.
+#' @param seed_pct Numeric between 0 and 1. Share of the AI-caught finally included studies used as
+#'   seed studies. Default is 1 (all of them). Use a lower value if you have few good seed studies,
+#'   and 0 for no seed studies at all (then only the records the AI and the humans agree on, minus
+#'   the target, are used to train the classifier). The studies that are not used as seeds go back
+#'   into the candidate pool as ordinary records.
+#' @param seed_train_pct Numeric between 0 and 1. Share of the seed studies used for training the
+#'   classifier. The rest are held out and are added to the ranked set as extra validation records.
+#'   Default is 1 (all seed studies are used for training, none are held out). Lower it, for example
+#'   to 0.5, to keep some seed studies out of the training as a test.
+#' @param embed_dir Character string with the folder where the embeddings are saved and read.
+#'   Default is the current working directory. If no embeddings exist yet for this data frame and
+#'   model, they are created with [embed_corpus()] before the first iteration (`data` then needs the
+#'   title and abstract columns). This can take a while.
 #' @param iterations Integer. Number of times to run the design. Default is 1000.
 #' @param seed Integer. Start value for the seeds. Iteration `i` uses `seed + i`. The seeds are
 #'   what lets the best runs be recreated. If no `seed` is given, `123` is used and there is a
@@ -46,7 +147,7 @@
 #'   Default is "training". Records with `training == 1` have already been screened and excluded
 #'   (for example edge cases). They are always used as negative training examples, and are not
 #'   candidates for screening and do not count in the workload. If `data` has no such column,
-#'   nothing changes. See [.generate_prioritized_data()].
+#'   nothing changes.
 #'
 #' @return A list with:
 #'   \item{summary}{A one-row data frame with the design, the number of iterations
