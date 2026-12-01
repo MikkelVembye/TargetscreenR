@@ -1,1 +1,6 @@
 .Rproj.user
+data/
+embeddings/
+
+/.quarto/
+**/*.quarto_ipynb

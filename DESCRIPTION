@@ -1,11 +1,37 @@
 Package: TargetscreenR
-Title: What the Package Does (One Line, Title Case)
+Title: Target-Based Screening for Systematic Reviews
 Version: 0.0.0.9000
-Authors@R: 
-    person("First", "Last", , "first.last@example.com", role = c("aut", "cre"))
-Description: What the package does (one paragraph).
-License: `use_mit_license()`, `use_gpl3_license()` or friends to pick a
-    license
+Authors@R: c(
+    person(given = "Mikkel H.", 
+           family = "Vembye", 
+           email = "mikkel.vembye@gmail.com", 
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0001-9071-0724")),
+    person(given = "Thomas", 
+           family = "Olsen", 
+           email = "thomasolsen123@hotmail.com", 
+           role = c("aut"))
+           )
+Description: Combines artificial intelligence screening, machine learning and
+    human screening to reduce the workload in title and abstract screening for
+    systematic reviews. Records are ranked by a classifier trained on text
+    embeddings, and the stopping rule follows the target-based method of Hou and
+    Tipton (2024) <doi:10.1002/jrsm.1690>.
+License: GPL-3
+URL: https://github.com/MikkelVembye/TargetscreenR
+BugReports: https://github.com/MikkelVembye/TargetscreenR/issues
+Depends:
+    R (>= 4.1.0)
+Imports:
+    dplyr (>= 1.1.0),
+    glmnet,
+    ranger,
+    reticulate (>= 1.41.0),
+    stats,
+    stopwords,
+    text2vec,
+    tibble,
+    utils
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.0
