@@ -2,11 +2,10 @@
 % Please edit documentation in R/sample_target.R
 \name{sample_target}
 \alias{sample_target}
-\title{Sample target studies with or withour replacement}
+\title{Sample target studies with replacement}
 \usage{
 sample_target(
   data,
-  n = NULL,
   relevant_col = NULL,
   c_target = NULL,
   R_c = NULL,
@@ -17,13 +16,7 @@ sample_target(
 \arguments{
 \item{data}{Dataset containing records with relevance labels.}
 
-\item{n}{Integer. Number of rows to sample using simple random sampling. If
-provided, \code{relevant_col}, \code{c_target}, and \code{R_c} are ignored and simple random
-sampling is used directly. If NULL and \code{relevant_col} is provided, k (the
-target set size) is computed from \code{c_target} and \code{R_c}.}
-
-\item{relevant_col}{Character string naming the binary relevance column (1 = relevant).
-Only used when \code{n} is NULL; otherwise falls back to simple random sampling behaviour.}
+\item{relevant_col}{Character string naming the binary relevance column (1 = relevant).}
 
 \item{c_target}{Numeric in (0,1). Desired recall level (e.g. 0.95). Used to compute k.}
 
@@ -33,31 +26,22 @@ Only used when \code{n} is NULL; otherwise falls back to simple random sampling 
 \item{id_col}{Character string naming the record ID column. Default \code{"record_id"}.}
 
 \item{seed}{Integer. Random seed for reproducibility. Default is 123.}
-
-\item{with_replacement}{Logical. Whether to sample with replacement. Default TRUE.
-Only used in simple random sampling.}
-
-\item{prob_vec}{Vector of probability weights. Only used in simple random sampling.
-Default is a uniform vector of 1/n.}
 }
 \value{
-When \code{n} is NULL and \code{relevant_col} is provided, a list with:
+A list with:
 \item{target_set}{Data frame of k target records}
 \item{target_ids}{Vector of record IDs in the target set}
 \item{k}{Target set size}
 \item{c_target}{Desired recall level}
 \item{R_c}{Desired reliability}
 \item{reliability_guarantee}{Lower bound on probability of achieving c_target recall: 1 - c_target^k}
-
-Otherwise (i.e. whenever \code{n} is provided), returns a data frame of n rows
-(original, simple random sampling behaviour).
 }
 \description{
-\code{sample_target} implements the target set sampling algorithm from Hou & Tipton (2024) when \code{n} is
-NULL and \code{relevant_col} is provided, providing a formal reliability guarantee.
+\code{sample_target} implements the target set sampling algorithm from Hou & Tipton (2024),
+providing a formal reliability guarantee.
 Defined as the probability of achieving \code{c_target} recall is at least \code{1 - c_target^k}.
 
-The algorithm uses with replacement as default. This means that relevant records are returned to the
+The sampling is with replacement. This means that relevant records are returned to the
 pool after selection, making draws independent without needing to know the total number of
 relevant records (L). See \href{https://doi.org/10.1002/jrsm.1690}{Hou & Tipton (2024)} for details.
 }
