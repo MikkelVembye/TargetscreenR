@@ -1,28 +1,28 @@
 # Function to load embeddings from a file, using a cache to avoid reloading if already loaded.
 # We use local here to create a closure that holds the cache environment, so each worker has its own cache.
-# Meaning that each worker will load the embeddings once per (folder, dataset, model) combination, and reuse them for all iterations.
+# Meaning that each worker will load the embeddings once per embedding file, and reuse them for all iterations.
 .load_embeddings <- local({
 
   cache <- new.env(parent = emptyenv())
 
   function(data_name, model, dir) {
     
-    # Use a unique key for the cache based on folder, dataset name and model. The full folder path
-    # is used, as the same relative `dir` can point to different folders.
-    key <- paste0(normalizePath(dir, winslash = "/", mustWork = FALSE), "/", data_name, "_", model)
-
-    # If the embeddings for this (folder, dataset, model) combination are already in the cache, return them
-    if (identical(cache$key, key)) return(cache$value)
-
-    # If not, load the embeddings from the file and store them in the cache
-    # (works for sentence-transformers models and for "tfidf"); same file naming as in embed_corpus()
+    # Same file naming as in embed_corpus() (works for sentence-transformers models and for "tfidf")
     model_file <- gsub("/", "--", model, fixed = TRUE)
     path <- file.path(dir, paste0(data_name, "_", model_file, ".rds"))
     if (!file.exists(path)) {
       stop("No embedding file for model '", model, "' at ", path, ". Run embed_corpus() first.", call. = FALSE)
     }
 
-    # Drop the previous matrix before reading the next one so the two never coexist
+    # The cache key is the full path of the file (the same relative `dir` can point to different
+    # folders), with its size and modification time, so a replaced file is read again.
+    info <- file.info(path)
+    key <- paste(normalizePath(path, winslash = "/"), info$size, as.numeric(info$mtime))
+
+    # If this file is already in the cache, return it
+    if (identical(cache$key, key)) return(cache$value)
+
+    # If not, drop the previous matrix before reading the next one so the two never coexist
     cache$key   <- NULL
     cache$value <- NULL
     # Force garbage collection to free memory before loading the new embeddings

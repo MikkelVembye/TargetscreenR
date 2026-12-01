@@ -92,6 +92,8 @@
 #' @param data Data frame with one row per record. It must contain the record id column (`id_col`,
 #'   `eppi_id` by default, unique), `included_final` (1 = finally included, 0 = not),
 #'   `decision_binary` (AI screening decision, 1 = include) and the column named in `included_var`.
+#'   `included_final`, `decision_binary` and `human_code` (if present) must be 1 or 0, not `NA`,
+#'   except in training records (see `training_var`).
 #'   The column `human_code` (human screening decision, 1 = include) is optional. Without it,
 #'   `included_var` cannot be `"human_and_ai_in"` unless that column already exists.
 #'

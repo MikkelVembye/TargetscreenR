@@ -30,6 +30,8 @@ targetscreen(
 \item{data}{Data frame with one row per record. It must contain the record id column (\code{id_col},
 \code{eppi_id} by default, unique), \code{included_final} (1 = finally included, 0 = not),
 \code{decision_binary} (AI screening decision, 1 = include) and the column named in \code{included_var}.
+\code{included_final}, \code{decision_binary} and \code{human_code} (if present) must be 1 or 0, not \code{NA},
+except in training records (see \code{training_var}).
 The column \code{human_code} (human screening decision, 1 = include) is optional. Without it,
 \code{included_var} cannot be \code{"human_and_ai_in"} unless that column already exists.
 

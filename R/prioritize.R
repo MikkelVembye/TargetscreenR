@@ -142,6 +142,25 @@
     }
   }
 
+  # The decision columns must be 1 or 0. Other values would silently leave records out of the
+  # ranking or the target set, while they still count in the workload. Training records are taken
+  # out above, as they do not need decisions. human_code is only checked if the column exists.
+  for (col in intersect(c("included_final", "decision_binary", "human_code"), colnames(data))) {
+    values <- data[[col]]
+
+    n_missing <- sum(is.na(values))
+    if (n_missing > 0) {
+      stop(n_missing, " records have a missing value (NA) in `", col, "`. Every record that is ",
+           "not a training record needs 1 or 0.", call. = FALSE)
+    }
+
+    other <- !values %in% c(0, 1)
+    if (any(other)) {
+      stop(sum(other), " records have a value other than 1 or 0 in `", col, "` (e.g. ",
+           paste(utils::head(unique(values[other]), 3), collapse = ", "), ").", call. = FALSE)
+    }
+  }
+
   total_records <- nrow(data)
 
   ## For workload saving computation ##

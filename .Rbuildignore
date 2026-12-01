@@ -1,2 +1,6 @@
 ^TargetscreenR\.Rproj$
 ^\.Rproj\.user$
+^data$
+^embeddings$
+^\.vscode$
+^LICENSE$

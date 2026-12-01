@@ -35,9 +35,26 @@ test_that(".load_embeddings reads the file, also for model names with a slash", 
 
   expect_equal(TargetscreenR:::.load_embeddings("toy", "org/model", dir), emb)
 
-  # The second call comes from the cache, so the file is not needed
-  unlink(file.path(dir, "toy_org--model.rds"))
+  # The second call comes from the cache, so the file is not read again
+  local_mocked_bindings(readRDS = function(...) stop("read again"), .package = "base")
   expect_equal(TargetscreenR:::.load_embeddings("toy", "org/model", dir), emb)
+})
+
+test_that(".load_embeddings reads a replaced file again", {
+  dir <- withr::local_tempdir()
+  clear_embedding_cache()
+  withr::defer(clear_embedding_cache())
+  path <- file.path(dir, "toy_tfidf.rds")
+  saveRDS(matrix(1), path)
+  TargetscreenR:::.load_embeddings("toy", "tfidf", dir)
+
+  saveRDS(matrix(2), path)
+  Sys.setFileTime(path, Sys.time() + 10) # make sure the modification time differs
+
+  expect_equal(TargetscreenR:::.load_embeddings("toy", "tfidf", dir), matrix(2))
+
+  unlink(path)
+  expect_error(TargetscreenR:::.load_embeddings("toy", "tfidf", dir), "Run embed_corpus")
 })
 
 test_that(".load_embeddings does not reuse the cache for another folder", {

@@ -130,6 +130,56 @@ test_that("training records are not ranked or counted", {
   expect_error(run_once(toy, dir), "must not be relevant")
 })
 
+test_that("missing decisions are rejected, except in training records", {
+  toy <- make_screening_data()
+  dir <- local_embeddings(toy, "toy")
+
+  no_final <- toy
+  no_final$included_final[181:190] <- NA
+  expect_error(run_once(no_final, dir), "10 records have a missing value \\(NA\\) in `included_final`")
+
+  no_decision <- toy
+  no_decision$decision_binary[191:195] <- NA
+  expect_error(run_once(no_decision, dir), "5 records have a missing value \\(NA\\) in `decision_binary`")
+
+  no_human <- toy
+  no_human$human_code[196:197] <- NA
+  expect_error(run_once(no_human, dir), "2 records have a missing value \\(NA\\) in `human_code`")
+  # Also checked in the fully automated route, where human_code picks the irrelevant test set
+  expect_error(run_once(no_human, dir, included_var = "decision_binary"), "`human_code`")
+
+  training <- toy
+  training$training <- as.integer(training$eppi_id %in% 196:200)
+  training$decision_binary[196:200] <- NA
+  training$included_final[196:200] <- NA
+  training$human_code[196:200] <- NA
+  expect_equal(attr(run_once(training, dir), "total_records"), 195)
+})
+
+test_that("values other than 1 and 0 are rejected", {
+  toy <- make_screening_data()
+  dir <- local_embeddings(toy, "toy")
+
+  for (col in c("included_final", "decision_binary", "human_code")) {
+    bad <- toy
+    bad[[col]][191:193] <- 2
+    expect_error(
+      run_once(bad, dir),
+      paste0("3 records have a value other than 1 or 0 in `", col, "` \\(e.g. 2\\)")
+    )
+  }
+
+  text <- toy
+  text$decision_binary[191] <- "yes" # makes the whole column text
+  expect_error(run_once(text, dir), "e.g. yes")
+
+  # TRUE and FALSE mean 1 and 0
+  logical_columns <- toy
+  logical_columns$decision_binary <- toy$decision_binary == 1
+  logical_columns$human_code <- toy$human_code == 1
+  expect_equal(run_once(logical_columns, dir)$eppi_id, run_once(toy, dir)$eppi_id)
+})
+
 test_that("bad arguments are rejected", {
   toy <- make_screening_data()
   dir <- withr::local_tempdir() # the checks come before any embedding is needed

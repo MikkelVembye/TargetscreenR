@@ -63,6 +63,9 @@ The input is a data frame with one row per record.
 | `included_final`  | 1 for records known to be relevant (seed studies, or final decisions of a finished review), 0 otherwise |
 | `training`        | Optional. 1 = a record already screened and excluded, used only as a negative training example          |
 
+`decision_binary`, `included_final` and `human_code` (if present) must be 1 or 0,
+not `NA`, except in training records.
+
 Other names for the id, title and abstract columns can be specified with
 `id_col`, `title_col` and `abstract_col`.
 
@@ -115,6 +118,25 @@ ai <- tabscreen_gpt(
   model = "gpt-6-luna",
   overinclusive = FALSE
 )
+```
+
+### Preparing the data
+
+The AI decisions are added to the data by record id. Failed requests have no
+decision, and can be screened again with `screen_errors()` from AIscreenR before
+this step.
+
+The column `included_final` marks the records already known to be relevant. Write
+their ids in `seed_ids`, or leave it empty if there are none.
+
+```r
+# ai <- screen_errors(ai)   # only if some requests failed
+
+friends_data <- friends_data |>
+  left_join(select(ai$answer_data, eppi_id, decision_binary), by = "eppi_id")
+
+seed_ids <- c()   # eppi_id of records you know are relevant
+friends_data$included_final <- as.integer(friends_data$eppi_id %in% seed_ids)
 ```
 
 ### Embedding the records
